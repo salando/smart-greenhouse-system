@@ -1,5 +1,6 @@
 // network.ino
-// Joins the hotspot in the background and serves one data line per second on port 8080.
+// Joins the hotspot in the background. Prints one data line per second to Serial,
+// and also sends it to the WiFi logger on port 8080 when one is connected.
 // Nothing here waits for WiFi, so the display and controls keep running while it connects.
 
 #include <WiFiS3.h>
@@ -38,16 +39,14 @@ void netSetup() {
 }
 
 
-void netUpdate() {
-  unsigned long now = millis();
-  if (now - netLastCheck < NET_CHECK_INTERVAL) return;
-  netLastCheck = now;
-
+// Joins/rejoins the hotspot and picks up a logger. Called every NET_CHECK_INTERVAL.
+void netCheckConnection(unsigned long now) {
   // Not connected: retry every NET_RETRY_INTERVAL
   if (WiFi.status() != WL_CONNECTED) {
     if (netReady) {
       Serial.println("WiFi lost. Retrying in the background.");
       netClient.stop();
+      netServer.end();
       netReady = false;
     }
     if (now - netLastAttempt >= NET_RETRY_INTERVAL) netStartJoin();
@@ -59,16 +58,27 @@ void netUpdate() {
     netReady = true;
     Serial.print("WiFi connected. Board IP: ");
     Serial.println(WiFi.localIP());
-    netServer.begin();                       // only opens the port the first time
+    netServer.begin();
     Serial.print("Listening on port ");
     Serial.println(NET_PORT);
   }
 
-  // Pick up a logger if one is waiting
+  // Pick up a logger if one is waiting.
+  // accept(), not available(): available() only returns a client that has sent data,
+  // and the logger never sends any.
   if (!netClient || !netClient.connected()) {
-    netClient = netServer.available();
+    netClient = netServer.accept();
     if (netClient) Serial.println("Logger connected.");
-    return;
+  }
+}
+
+
+void netUpdate() {
+  unsigned long now = millis();
+
+  if (now - netLastCheck >= NET_CHECK_INTERVAL) {
+    netLastCheck = now;
+    netCheckConnection(now);
   }
 
   if (now - netLastSend < NET_SEND_INTERVAL) return;
@@ -86,5 +96,7 @@ void netUpdate() {
   line += String(sysStatus.ventOpen ? 1 : 0) + ",";
   line += String(sysStatus.lightOn ? 1 : 0) + ",";
   line += String(sysStatus.alarmOn ? 1 : 0);
-  netClient.println(line);
+
+  Serial.println(line);                                   // always: Serial Monitor / USB logger
+  if (netClient && netClient.connected()) netClient.println(line);   // WiFi logger, when there is one
 }

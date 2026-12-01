@@ -76,82 +76,90 @@ SOCKET connectToBoard(const char* ip, int port) {
         return INVALID_SOCKET;
     }
 
+    DWORD timeout = 5000;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeout, sizeof(timeout));
+
     return s;
 }
 
 
-int main() {
+int main(int argc, char* argv[]) {
     WSADATA wsa;
     if (WSAStartup(MAKEWORD(2,2), &wsa) != 0) {
         std::cout << "WSAStartup failed." << std::endl;
         return 1;
     }
 
-    SOCKET s = connectToBoard("172.20.10.9", 8080);
+    const char* ip = argc > 1 ? argv[1] : "172.20.10.9";
 
-    if (s == INVALID_SOCKET) {
-        std::cout << "Could not connect. Error: " << WSAGetLastError() << std::endl;
-        WSACleanup();
-        return 1;
-    }
+    std::ifstream existing("greenhouse_log.csv");
+    bool newFile = existing.peek() == std::ifstream::traits_type::eof();
+    existing.close();
 
-    std::cout << "Connected. Logging to greenhouse_log.csv" << std::endl;
-
-    std::ofstream csv("greenhouse_log.csv");
-    csv << "timestamp,ms,tempC,light,setTemp,fan,vent,led,alarm\n";
+    std::ofstream csv("greenhouse_log.csv", std::ios::app);
+    if (newFile) csv << "timestamp,ms,tempC,light,setTemp,fan,vent,led,alarm\n";
     csv.flush();
 
-    char buf[256];       // raw bytes from the network
-    char lineBuf[256];   // one line being assembled
-    int  lineLen = 0;
-
     while (true) {
-        int n = recv(s, buf, sizeof(buf), 0);
-        if (n <= 0) break;
+        SOCKET s = connectToBoard(ip, 8080);
 
-        for (int i = 0; i < n; i++) {
-            char c = buf[i];
+        if (s == INVALID_SOCKET) {
+            std::cout << "Could not connect to " << ip << ". Error: " << WSAGetLastError() << ". Retrying..." << std::endl;
+            Sleep(3000);
+            continue;
+        }
 
-            if (c == '\n') {
-                lineBuf[lineLen] = '\0';
+        std::cout << "Connected to " << ip << ". Logging to greenhouse_log.csv" << std::endl;
 
-                Reading r;
-                if (parseLine(lineBuf, r)) {
-                    time_t now = time(0);
-                    char   stamp[32];
-                    strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", localtime(&now));
+        char buf[256];       // raw bytes from the network
+        char lineBuf[256];   // one line being assembled
+        int  lineLen = 0;
 
-                    csv << stamp      << ","
-                        << r.ms       << ","
-                        << r.tempC    << ","
-                        << r.light    << ","
-                        << r.setTemp  << ","
-                        << r.fan      << ","
-                        << r.vent     << ","
-                        << r.led      << ","
-                        << r.alarm    << "\n";
-                    csv.flush();
+        while (true) {
+            int n = recv(s, buf, sizeof(buf), 0);
+            if (n <= 0) break;
 
-                    std::cout << stamp
-                              << "  " << r.tempC << "/" << r.setTemp << "C"
-                              << "  fan "   << r.fan
-                              << "  vent "  << r.vent
-                              << "  led "   << r.led
-                              << "  alarm " << r.alarm
-                              << std::endl;
+            for (int i = 0; i < n; i++) {
+                char c = buf[i];
+
+                if (c == '\n') {
+                    lineBuf[lineLen] = '\0';
+
+                    Reading r;
+                    if (parseLine(lineBuf, r)) {
+                        time_t now = time(0);
+                        char   stamp[32];
+                        strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", localtime(&now));
+
+                        csv << stamp      << ","
+                            << r.ms       << ","
+                            << r.tempC    << ","
+                            << r.light    << ","
+                            << r.setTemp  << ","
+                            << r.fan      << ","
+                            << r.vent     << ","
+                            << r.led      << ","
+                            << r.alarm    << "\n";
+                        csv.flush();
+
+                        std::cout << stamp
+                                  << "  " << r.tempC << "/" << r.setTemp << "C"
+                                  << "  fan "   << r.fan
+                                  << "  vent "  << r.vent
+                                  << "  led "   << r.led
+                                  << "  alarm " << r.alarm
+                                  << std::endl;
+                    }
+
+                    lineLen = 0;
                 }
-
-                lineLen = 0;
-            }
-            else if (c != '\r') {
-                if (lineLen < 255) lineBuf[lineLen++] = c;
+                else if (c != '\r') {
+                    if (lineLen < 255) lineBuf[lineLen++] = c;
+                }
             }
         }
+
+        std::cout << "Connection lost. Reconnecting..." << std::endl;
+        closesocket(s);
     }
-
-    std::cout << "Connection closed." << std::endl;
-
-    closesocket(s);
-    WSACleanup();
-    return 0;
 }

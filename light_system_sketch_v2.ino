@@ -8,14 +8,12 @@ const int LED_BRIGHTNESS = 150;
 const unsigned long LIGHT_ON_DELAY_MS = 5000; // 5-second wait before turning grow light on
 
 Adafruit_NeoPixel strip(LED_COUNT, ledPin, NEO_GRB + NEO_KHZ800);
-const int LIGHT_COLOR = Adafruit_NeoPixel::Color(255, 255, 255); // White light colour
-
-unsigned int sunlightSeconds = 0;
+const int WHITE_LIGHT = Adafruit_NeoPixel::Color(255, 255, 255); // White light colour
 
 
 void setLight(bool on) {                // Changes the light only when the status in sysStatus changes
   if (on == sysStatus.lightOn) return;
-  if (on) strip.fill(LIGHT_COLOR);
+  if (on) strip.fill(WHITE_LIGHT);
   else strip.clear();
   strip.show();
   sysStatus.lightOn = on;
@@ -44,11 +42,6 @@ void trackSunlight() {
   int lightVal = analogRead(lightSensorPin); 
   sysStatus.lightVal = lightVal; 
 
-  // Count sunlight time when light is at or above threshold
-  if (lightVal >= settings.darkThreshold) { 
-   sysStatus.lighttime++; 
-  }
-
   // 5-second debounce before turning grow light on when light drops below threshold
   if (lightVal < settings.darkThreshold) { 
     if (!isDarkTiming) {
@@ -59,25 +52,9 @@ void trackSunlight() {
       // digitalWrite(ledPin, HIGH); // Turn grow light ON 
     }
   } else {
-    // Light recovered before 5 seconds (or is bright enough) -> cancel timer & turn light off
+    // Light recovered -> cancel timer, and only turn off once clearly bright so the LED can't switch itself off
     isDarkTiming = false;
-    setLight(false);
+    if (lightVal >= settings.darkThreshold + 100) setLight(false);
     // digitalWrite(ledPin, LOW); OLD CODE
   }
-}
-
-void displayLight(int totalSec) {
-  int h = totalSec / 3600;
-  int m = (totalSec % 3600) / 60; 
-  int s = totalSec % 60;
-   
-  Serial.print("Light: ");
-  Serial.print(sysStatus.lightVal); 
-  Serial.print(" | Sunlight Time: "); 
-  Serial.print(h);
-  Serial.print("h ");
-  Serial.print(m);
-  Serial.print("m ");
-  Serial.print(s);
-  Serial.println("s");
 }

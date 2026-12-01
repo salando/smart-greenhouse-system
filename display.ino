@@ -141,11 +141,15 @@ void displayDraw() {
     if (currentProfile == -1) lcd.print("Custom");
     else lcd.print(PROFILES[currentProfile].name);
     lcd.print("          ");                            // Removes previous letters
+    lcd.setCursor(13, 0);
+    lcd.print(sysStatus.fanOn ? "F" : "-");
+    lcd.print(sysStatus.ventOpen ? "V" : "-");
+    lcd.print(sysStatus.lightOn ? "L" : "-");
     lcd.setCursor(0, 1);
     lcd.print(sysStatus.tempVal, 0);
     lcd.print("/");
     lcd.print(settings.setTemp, 0);
-    lcd.print("C  ");
+    lcd.print("C  Lt:");
     lcd.print(sysStatus.lightVal);
     lcd.print("    ");
   }

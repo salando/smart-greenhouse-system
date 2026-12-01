@@ -21,7 +21,7 @@ unsigned long climateLastRead = 0;
 float readTemperatureC() {
   int raw = analogRead(CLIMATE_TEMP_PIN);
 
-  if (raw <= 0 || raw >= 1023) {
+  if (raw <= 10 || raw >= 1013) {
     sysStatus.sensorError = true;
     return climateTempC;
   }
@@ -47,6 +47,7 @@ void climateSetup() {
   setFan(false);
   analogReadResolution(10);
   climateTempC = readTemperatureC();
+  sysStatus.tempVal = climateTempC;
 }
 
 
